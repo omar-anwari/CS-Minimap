@@ -308,6 +308,9 @@ export default function RadarTuner() {
         <span className="tab" aria-current="page">
           Radar
         </span>
+        <a className="tab tab-link" href="https://tools.omaranwari.com">
+          More CS tools
+        </a>
       </nav>
       <main className="columns">
         <div className="col-left">

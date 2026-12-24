@@ -68,6 +68,7 @@ textarea {
 
 .tabs {
   display: flex;
+  gap: 4px;
   justify-content: center;
   padding: 10px 16px 0;
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0));
@@ -82,6 +83,17 @@ textarea {
   background: var(--tab-active);
   border: 1px solid var(--tab-active-edge);
   border-radius: 2px;
+}
+
+.tab-link {
+  background: var(--btn);
+  border-color: var(--btn-edge);
+  color: var(--label);
+  text-decoration: none;
+}
+
+.tab-link:hover {
+  background: var(--btn-hover);
 }
 
 .columns {
