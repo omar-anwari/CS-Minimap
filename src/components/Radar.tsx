@@ -13,12 +13,12 @@ const RIM = 0.98;
 
 const ICON_SCALE_MAX = 1.25;
 
-const DOT_PX = 11;
-const ENEMY_PX = 13;
-const OFFMAP_PX = 22;
 const SITE_ON_PX = 12;
 const SITE_RIM_PX = 18;
 const SITE_ASPECT = 24 / 38;
+const RESCUE_PX = 21;
+const RESCUE_ASPECT = 20 / 32;
+const ENEMY_COLOR = "#ff1919";
 
 const ADDITIVE_OPACITY = 0.7;
 
@@ -26,8 +26,17 @@ export const backgroundAlpha = (alpha: number) => 1 - Math.pow(1 - Math.min(1, M
 
 export type RadarState = {
   player: { pos: Point; heading: number; color: string };
-  teammates: { pos: Point; color: string }[];
-  enemies: { pos: Point; spotted: boolean }[];
+  teammates: { pos: Point; heading: number; color: string; dead: boolean }[];
+  enemies: { pos: Point; status: "spotted" | "last-seen" | "dead" }[];
+  hostages: { pos: Point; heading: number; carried: boolean }[];
+  bomb: {
+    pos: Point;
+    status: "carried" | "dropped" | "planted";
+    color: string;
+    level: "above" | "below" | null;
+  } | null;
+  ping: { pos: Point; color: string } | null;
+  soundUnits: number;
 };
 
 export function isSquare(values: Values, scoreboard: boolean) {
@@ -42,7 +51,9 @@ export function targetZoom(values: Values, altZoom: boolean, state: RadarState):
   const user = altZoom ? values.cl_radar_scale_alternate : values.cl_radar_scale;
   if (values.cl_radar_scale_dynamic !== 1) return user;
   const p = state.player.pos;
-  const visible = [...state.teammates, ...state.enemies.filter((e) => e.spotted)];
+  const visible: { pos: Point }[] = [...state.teammates, ...state.enemies, ...state.hostages];
+  if (state.bomb) visible.push(state.bomb);
+  if (state.ping) visible.push(state.ping);
   const far = Math.max(0, ...visible.map((v) => Math.hypot(v.pos.x - p.x, v.pos.y - p.y)));
   if (far === 0) return user;
   return Math.min(user, Math.max(MIN_ZOOM, (0.95 * 0.5) / (ZOOM_K * far)));
@@ -63,11 +74,12 @@ type Props = {
   scoreboard: boolean;
   zoom: number;
   state: RadarState;
+  lowerFloor: boolean;
   pxScale?: number;
   rimColor: string;
 };
 
-export function Radar({ map, values, scoreboard, zoom, state, pxScale = 1, rimColor }: Props) {
+export function Radar({ map, values, scoreboard, zoom, state, lowerFloor, pxScale = 1, rimColor }: Props) {
   const square = isSquare(values, scoreboard);
   const d = radarDiameter(values, scoreboard) * pxScale;
   const hud = values.cl_hud_radar_scale * pxScale;
@@ -104,12 +116,45 @@ export function Radar({ map, values, scoreboard, zoom, state, pxScale = 1, rimCo
     ] as const
   ).flatMap(([letter, p]) => (p ? [{ letter, ...place(p) }] : []));
 
-  const dots = [
-    ...state.teammates.map((t) => ({ pos: t.pos, color: t.color, size: DOT_PX })),
-    ...state.enemies.filter((e) => e.spotted).map((e) => ({ pos: e.pos, color: "#ff1919", size: ENEMY_PX })),
-  ].map((m) => ({ ...m, at: place(m.pos) }));
+  const rescue = map.rescue.map(place);
+  const bomb = state.bomb && { ...state.bomb, at: place(state.bomb.pos) };
+  const planted = bomb?.status === "planted";
 
   const you = place(pos);
+
+  const people = [
+    ...state.enemies.map((e) => ({
+      kind: "enemy" as const,
+      status: e.status,
+      color: ENEMY_COLOR,
+      turn: 0,
+      at: place(e.pos),
+    })),
+    ...state.teammates.map((t) => ({
+      kind: "mate" as const,
+      status: t.dead ? ("dead" as const) : ("spotted" as const),
+      color: t.color,
+      turn: t.heading + rotation,
+      at: place(t.pos),
+    })),
+    { kind: "you" as const, status: "spotted" as const, color, turn: heading + rotation, at: you },
+  ];
+  const hostages = state.hostages.map((h) => ({ ...h, turn: h.heading + rotation, at: place(h.pos) }));
+
+  const ping = state.ping && { ...state.ping, at: place(state.ping.pos) };
+
+  const soundPx = (state.soundUnits / map.size) * imgPx;
+  const offsetX = Math.abs(pos.x - center.x) * imgPx;
+  const offsetY = Math.abs(pos.y - center.y) * imgPx;
+  const farEdge = square ? Math.hypot(offsetX + radius, offsetY + radius) : Math.hypot(offsetX, offsetY) + radius;
+  const soundFills = soundPx >= farEdge * RIM;
+
+  const floors = map.floors
+    ? [
+        { src: map.image, shown: !lowerFloor },
+        { src: map.floors.lowerImage, shown: lowerFloor },
+      ]
+    : [{ src: map.image, shown: true }];
 
   return (
     <div className="radar-wrap" style={{ width: d, height: d }}>
@@ -118,7 +163,7 @@ export function Radar({ map, values, scoreboard, zoom, state, pxScale = 1, rimCo
         data-square={square || undefined}
         style={{ width: d, height: d }}
         role="img"
-        aria-label={`${map.name} radar preview, ${square ? "square" : "round"}, zoom ${zoom.toFixed(2)}`}
+        aria-label={`${map.name} radar preview, ${square ? "square" : "round"}, zoom ${zoom.toFixed(2)}${map.floors ? `, ${lowerFloor ? "lower" : "upper"} floor` : ""}`}
       >
         <div
           className="radar-bg"
@@ -141,11 +186,66 @@ export function Radar({ map, values, scoreboard, zoom, state, pxScale = 1, rimCo
             opacity: additive ? ADDITIVE_OPACITY : 1,
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={map.image} alt="" draggable={false} className="radar-map-img" />
+          {floors.map((f) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={f.src} src={f.src} alt="" draggable={false} className="radar-map-img" data-hidden={!f.shown || undefined} />
+          ))}
         </div>
+        {soundPx > 0 && !soundFills && (
+          <span
+            className="radar-sound"
+            style={{
+              left: you.left,
+              top: you.top,
+              width: soundPx * 2,
+              height: soundPx * 2,
+              borderColor: `color-mix(in srgb, ${rimColor} 25%, transparent)`,
+            }}
+          />
+        )}
         <div className="radar-border" style={{ borderColor: rimColor }} />
+        {soundFills && <div className="radar-border radar-border-loud" />}
+        {planted && !square && <div className="radar-border radar-border-planted" />}
       </div>
+      {rescue.map((r, i) => (
+        <span
+          key={i}
+          className="radar-rescue"
+          style={{
+            left: r.left - 8 * hud,
+            top: r.top - 12 * hud,
+            width: RESCUE_PX * RESCUE_ASPECT * hud,
+            height: RESCUE_PX * hud,
+          }}
+        />
+      ))}
+      {bomb && bomb.status !== "carried" && (
+        <span
+          className="radar-ring"
+          data-status={bomb.status}
+          style={{ left: bomb.at.left, top: bomb.at.top, transform: `scale(${hud})` }}
+        >
+          <span />
+        </span>
+      )}
+      {bomb && (
+        <span
+          className="radar-icon"
+          data-kind="bomb"
+          data-status={bomb.status}
+          style={{
+            left: bomb.at.left,
+            top: bomb.at.top,
+            transform: `scale(${hud})`,
+            ["--wash" as string]: bomb.color,
+          }}
+        >
+          {bomb.level && <span className="radar-bomb-level" data-level={bomb.level} />}
+          <span className="radar-bomb">
+            <span />
+          </span>
+        </span>
+      )}
       {sites.map((s) => {
         const h = (s.off ? SITE_RIM_PX : SITE_ON_PX) * hud;
         return (
@@ -159,42 +259,65 @@ export function Radar({ map, values, scoreboard, zoom, state, pxScale = 1, rimCo
           </span>
         );
       })}
-      {dots.map(({ at, color: c, size }, i) =>
-        at.off ? (
-          <span
-            key={i}
-            className="radar-offmap"
-            style={{
-              left: at.left,
-              top: at.top,
-              width: OFFMAP_PX * iconPx,
-              height: OFFMAP_PX * iconPx,
-              background: c,
-              transform: `translate(-50%, -50%) rotate(${at.angle}deg)`,
-              ...mask("/radar/icons/offmap.svg"),
-            }}
-          />
-        ) : (
-          <span
-            key={i}
-            className="radar-dot"
-            style={{ left: at.left, top: at.top, width: size * iconPx, height: size * iconPx, background: c }}
-          />
-        ),
+      {people.map(({ kind, status, color: c, turn, at }, i) => (
+        <span
+          key={i}
+          className="radar-icon"
+          data-kind={kind}
+          data-status={status}
+          style={{
+            left: at.left,
+            top: at.top,
+            transform: `scale(${iconPx}) rotate(${status === "dead" ? 0 : at.off ? at.angle : turn}deg)`,
+            ["--wash" as string]: c,
+          }}
+        >
+          {status === "dead" ? (
+            <span className="radar-dead" />
+          ) : at.off ? (
+            <span className="radar-offmap" />
+          ) : status === "last-seen" ? (
+            <span className="radar-last-seen" />
+          ) : (
+            <>
+              {kind === "you" && <span className="radar-view" />}
+              <span className={kind === "enemy" ? "radar-enemy" : "radar-player"}>
+                <span />
+              </span>
+              {kind !== "enemy" && <span className="radar-direction" />}
+            </>
+          )}
+        </span>
+      ))}
+      {hostages.map(({ carried, turn, at }, i) => (
+        <span
+          key={i}
+          className="radar-icon"
+          data-kind="hostage"
+          style={{
+            left: at.left,
+            top: at.top,
+            transform: `scale(${iconPx}) rotate(${at.off ? at.angle : turn}deg)`,
+          }}
+        >
+          {carried && !at.off && <span className="radar-hostage-carried" />}
+          <span className={at.off ? "radar-hostage-offmap" : "radar-hostage"} />
+        </span>
+      ))}
+      {ping && (
+        <span
+          className="radar-ring"
+          data-status={ping.at.off ? "ping-off" : "ping"}
+          style={{
+            left: ping.at.left,
+            top: ping.at.top,
+            transform: `scale(${iconPx}) rotate(${ping.at.off ? ping.at.angle : 0}deg)`,
+            ["--wash" as string]: ping.color,
+          }}
+        >
+          <span>{ping.at.off && <span className="radar-ping-arrow" />}</span>
+        </span>
       )}
-      <span
-        className="radar-you"
-        style={{
-          left: you.left,
-          top: you.top,
-          transform: `rotate(${heading + rotation}deg)`,
-          ["--dot" as string]: `${DOT_PX * iconPx}px`,
-          ["--self" as string]: color,
-        }}
-      >
-        <span className="radar-arrow" />
-        <span className="radar-dot radar-self" />
-      </span>
     </div>
   );
 }

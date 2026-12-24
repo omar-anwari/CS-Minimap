@@ -3,7 +3,26 @@
 import Image from "next/image";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BACKGROUNDS, MATCH_MAP, resolveBackground } from "@/lib/backgrounds";
-import { MAPS, SPOTS, TEAM_COLORS, demoPlayers, standPoint, teamHex, teamHudHex, type Spot, type TeamColor } from "@/lib/maps";
+import {
+  MAPS,
+  SOUND_UNITS,
+  TEAM_COLORS,
+  demoBomb,
+  demoEnemies,
+  demoHostages,
+  demoTeammates,
+  isLowerFloor,
+  spotsFor,
+  standPoint,
+  teamHex,
+  teamHudHex,
+  type BombView,
+  type EnemyView,
+  type HostageView,
+  type SoundView,
+  type Spot,
+  type TeamColor,
+} from "@/lib/maps";
 import { Radar, targetZoom, type RadarState } from "@/components/Radar";
 import {
   BY_CVAR,
@@ -71,19 +90,57 @@ function buildState(
   mapIndex: number,
   spot: Spot,
   facing: number,
-  enemiesSpotted: boolean,
   self: TeamColor,
+  view: {
+    enemies: EnemyView;
+    teammateDied: boolean;
+    bomb: BombView;
+    hostages: HostageView;
+    ping: boolean;
+    sound: SoundView;
+  },
 ): RadarState {
   const map = MAPS[mapIndex];
-  const { teammates, enemies } = demoPlayers(map, self);
+  const teammates = demoTeammates(map, self);
   return {
     player: { pos: standPoint(map, spot), heading: facing, color: teamHex(self) },
-    teammates,
-    enemies: enemies.map((pos) => ({ pos, spotted: enemiesSpotted })),
+    teammates: teammates.map((t, i) => ({ ...t, dead: view.teammateDied && i === 1 })),
+    enemies: demoEnemies(map, view.enemies),
+    hostages: demoHostages(map, view.hostages, teammates[0]),
+    bomb: demoBomb(map, view.bomb, spot, teammates[0]),
+    ping: view.ping ? { pos: map.ping, color: teammates[0].color } : null,
+    soundUnits: SOUND_UNITS[view.sound],
   };
 }
 
-const NARROW_QUERY = "(max-width: 819px)";
+const ENEMY_VIEWS: { value: EnemyView; label: string }[] = [
+  { value: "spotted", label: "Spotted" },
+  { value: "last-seen", label: "Last seen" },
+  { value: "dead", label: "Just killed" },
+  { value: "none", label: "Hidden" },
+];
+
+const SOUND_VIEWS: { value: SoundView; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "step", label: "Running" },
+  { value: "shot", label: "Shooting" },
+];
+
+const BOMB_VIEWS: { value: BombView; label: string }[] = [
+  { value: "carried", label: "Teammate has it" },
+  { value: "dropped", label: "Dropped" },
+  { value: "planted", label: "Planted (as T)" },
+  { value: "planted-ct", label: "Planted (as CT)" },
+  { value: "none", label: "Hidden" },
+];
+
+const HOSTAGE_VIEWS: { value: HostageView; label: string }[] = [
+  { value: "waiting", label: "Waiting" },
+  { value: "carried", label: "One being carried" },
+  { value: "none", label: "Hidden" },
+];
+
+const NARROW_QUERY = "(max-width: 759px)";
 const subscribeNarrow = (cb: () => void) => {
   const mq = window.matchMedia(NARROW_QUERY);
   mq.addEventListener("change", cb);
@@ -109,10 +166,15 @@ export default function RadarTuner() {
   );
   const [scoreboard, setScoreboard] = useState(false);
   const [altZoom, setAltZoom] = useState(false);
-  const [spot, setSpot] = useState<Spot>("route");
+  const [spotChoice, setSpot] = useState<Spot>("route");
   const [facing, setFacing] = useState(60);
   const [selfColor, setSelfColor] = useState<TeamColor>("yellow");
-  const [enemiesSpotted, setEnemiesSpotted] = useState(true);
+  const [enemyView, setEnemyView] = useState<EnemyView>("spotted");
+  const [teammateDied, setTeammateDied] = useState(false);
+  const [ping, setPing] = useState(false);
+  const [sound, setSound] = useState<SoundView>("none");
+  const [bombView, setBombView] = useState<BombView>("carried");
+  const [hostageView, setHostageView] = useState<HostageView>("waiting");
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -136,16 +198,27 @@ export default function RadarTuner() {
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   const pxScale = narrow ? 0.55 : 0.62;
 
+  const map = MAPS[mapIndex];
+  const spots = spotsFor(map);
+  const spot = spots.some((s) => s.value === spotChoice) ? spotChoice : "route";
+
   const state = useMemo(
-    () => buildState(mapIndex, spot, facing, enemiesSpotted, selfColor),
-    [mapIndex, spot, facing, enemiesSpotted, selfColor],
+    () =>
+      buildState(mapIndex, spot, facing, selfColor, {
+        enemies: enemyView,
+        teammateDied,
+        bomb: bombView,
+        hostages: hostageView,
+        ping,
+        sound,
+      }),
+    [mapIndex, spot, facing, selfColor, enemyView, teammateDied, bombView, hostageView, ping, sound],
   );
   const zoom = targetZoom(values, altZoom, state);
 
   const set = (s: Setting, v: number) => setValues((prev) => ({ ...prev, [s.cvar]: clampToSetting(s, v) }));
   const changedCount = Object.keys(DEFAULTS).filter((k) => isChanged(values, k)).length;
   const line = toConsoleLine(values, onlyChanged);
-  const map = MAPS[mapIndex];
   const background = resolveBackground(bgChoice, map.id);
   const changeMap = (i: number) => {
     setMapIndex(i);
@@ -185,6 +258,50 @@ export default function RadarTuner() {
     setImportMsg(`Loaded ${count} ${count === 1 ? "setting" : "settings"}.`);
   };
 
+  const consolePanel = (
+    <section className="panel panel-console" aria-labelledby="console-title">
+      <h2 id="console-title" className="panel-title small">
+        Console command
+      </h2>
+      <div className="console">
+        <code>{line || "Nothing changed from the defaults."}</code>
+      </div>
+      <div className="console-actions">
+        <label className="check">
+          <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />
+          Only settings changed from default ({changedCount})
+        </label>
+        <span className="console-buttons">
+          <button type="button" className="btn" onClick={copyLink}>
+            {linkCopied ? "Link copied" : "Copy link"}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={copy} disabled={!line}>
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </span>
+      </div>
+      <details className="import">
+        <summary>Load from your config</summary>
+        <textarea
+          value={importText}
+          onChange={(e) => setImportText(e.target.value)}
+          rows={3}
+          spellCheck={false}
+          placeholder={"cl_radar_scale 0.4\ncl_radar_always_centered 0"}
+          aria-label="Config lines to load"
+        />
+        <div className="console-actions">
+          <span role="status" className="import-msg">
+            {importMsg}
+          </span>
+          <button type="button" className="btn" onClick={runImport} disabled={!importText.trim()}>
+            Load
+          </button>
+        </div>
+      </details>
+    </section>
+  );
+
   return (
     <div className="screen">
       <nav className="tabs" aria-label="Sections">
@@ -204,7 +321,7 @@ export default function RadarTuner() {
                     alt=""
                     fill
                     loading="eager"
-                    sizes="(max-width: 819px) 100vw, 300px"
+                    sizes="(max-width: 759px) 100vw, 380px"
                     className="stage-photo"
                   />
                 ) : (
@@ -216,6 +333,7 @@ export default function RadarTuner() {
               </button>
               <div className="radar-holder">
                 <Radar map={map} values={values} scoreboard={scoreboard} zoom={zoom} state={state}
+                  lowerFloor={isLowerFloor(map, spot)}
                   pxScale={pxScale}
                   rimColor={hudColorHex(values.cl_hud_color, teamHudHex(selfColor))}
                 />
@@ -235,6 +353,7 @@ export default function RadarTuner() {
               ))}
             </select>
           </label>
+          <p className="place-name">{map.places[spot]}</p>
           <div className="button-pair">
             <button
               type="button"
@@ -248,47 +367,10 @@ export default function RadarTuner() {
               Reset
             </button>
           </div>
-          <section className="panel panel-small" aria-label="Preview options">
-            <h2 className="panel-title small">Preview</h2>
-            <DropdownRow
-              label="Background"
-              value={bgChoice}
-              options={[
-                { value: MATCH_MAP, label: "Match map" },
-                ...BACKGROUNDS.map((b) => ({ value: b.id, label: b.label })),
-              ]}
-              onChange={setBgChoice}
-              wide
-            />
-            <DropdownRow label="Stand at" value={spot} options={SPOTS} onChange={setSpot} wide />
-            <DropdownRow
-              label="Your colour"
-              value={selfColor}
-              options={TEAM_COLORS.map((c) => ({ value: c.value as TeamColor, label: c.label }))}
-              onChange={setSelfColor}
-              wide
-            />
-            <DropdownRow label="Scoreboard open" value={scoreboard ? 1 : 0} onChange={(v) => setScoreboard(v === 1)} />
-            <DropdownRow label="Holding alternate zoom key" value={altZoom ? 1 : 0} onChange={(v) => setAltZoom(v === 1)} />
-            <DropdownRow
-              label="Enemies spotted"
-              value={enemiesSpotted ? 1 : 0}
-              onChange={(v) => setEnemiesSpotted(v === 1)}
-            />
-            <SliderRow
-              label="Player facing"
-              min={0}
-              max={359}
-              step={1}
-              value={facing}
-              format={(v) => `${Math.round(v)}°`}
-              onChange={setFacing}
-              compact
-            />
-          </section>
+          {!narrow && consolePanel}
         </div>
         <div className="col-right">
-          <section className="panel" aria-labelledby="radar-title">
+          <section className="panel panel-settings" aria-labelledby="radar-title">
             <h1 id="radar-title" className="panel-title">
               Radar
             </h1>
@@ -340,46 +422,51 @@ export default function RadarTuner() {
               </div>
             ))}
           </section>
-          <section className="panel" aria-labelledby="console-title">
-            <h2 id="console-title" className="panel-title small">
-              Console command
+          {narrow && consolePanel}
+          <section className="panel panel-options" aria-labelledby="options-title">
+            <h2 id="options-title" className="panel-title small">
+              Preview
             </h2>
-            <div className="console">
-              <code>{line || "Nothing changed from the defaults."}</code>
-            </div>
-            <div className="console-actions">
-              <label className="check">
-                <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />
-                Only settings changed from default ({changedCount})
-              </label>
-              <span className="console-buttons">
-                <button type="button" className="btn" onClick={copyLink}>
-                  {linkCopied ? "Link copied" : "Copy link"}
-                </button>
-                <button type="button" className="btn btn-primary" onClick={copy} disabled={!line}>
-                  {copied ? "Copied" : "Copy"}
-                </button>
-              </span>
-            </div>
-            <details className="import">
-              <summary>Load from your config</summary>
-              <textarea
-                value={importText}
-                onChange={(e) => setImportText(e.target.value)}
-                rows={3}
-                spellCheck={false}
-                placeholder={"cl_radar_scale 0.4\ncl_radar_always_centered 0"}
-                aria-label="Config lines to load"
+            <div className="option-rows">
+              <DropdownRow label="Stand at" value={spot} options={spots} onChange={setSpot} wide />
+              <SliderRow
+                label="Player facing"
+                min={0}
+                max={359}
+                step={1}
+                value={facing}
+                format={(v) => `${Math.round(v)}°`}
+                onChange={setFacing}
+                compact
               />
-              <div className="console-actions">
-                <span role="status" className="import-msg">
-                  {importMsg}
-                </span>
-                <button type="button" className="btn" onClick={runImport} disabled={!importText.trim()}>
-                  Load
-                </button>
-              </div>
-            </details>
+              <DropdownRow
+                label="Your colour"
+                value={selfColor}
+                options={TEAM_COLORS.map((c) => ({ value: c.value as TeamColor, label: c.label }))}
+                onChange={setSelfColor}
+                wide
+              />
+              <DropdownRow
+                label="Background"
+                value={bgChoice}
+                options={[
+                  { value: MATCH_MAP, label: "Match map" },
+                  ...BACKGROUNDS.map((b) => ({ value: b.id, label: b.label })),
+                ]}
+                onChange={setBgChoice}
+                wide
+              />
+              <DropdownRow label="Scoreboard open" value={scoreboard ? 1 : 0} onChange={(v) => setScoreboard(v === 1)} />
+              <DropdownRow label="Holding alternate zoom key" value={altZoom ? 1 : 0} onChange={(v) => setAltZoom(v === 1)} />
+              <DropdownRow label="Enemies" value={enemyView} options={ENEMY_VIEWS} onChange={setEnemyView} wide />
+              <DropdownRow label="Teammate just died" value={teammateDied ? 1 : 0} onChange={(v) => setTeammateDied(v === 1)} />
+              <DropdownRow label="Teammate pings" value={ping ? 1 : 0} onChange={(v) => setPing(v === 1)} />
+              <DropdownRow label="Your sound" value={sound} options={SOUND_VIEWS} onChange={setSound} wide />
+              {map.bomb && <DropdownRow label="Bomb" value={bombView} options={BOMB_VIEWS} onChange={setBombView} wide />}
+              {map.hostages.length > 0 && (
+                <DropdownRow label="Hostages" value={hostageView} options={HOSTAGE_VIEWS} onChange={setHostageView} wide />
+              )}
+            </div>
           </section>
         </div>
       </main>
