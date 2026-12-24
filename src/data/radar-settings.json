@@ -1,0 +1,187 @@
+{
+  "_source": "panorama/layout/settings/settings_game.vxml_c (pak01_dir.vpk) + help strings, defaults and ranges from game/csgo/bin/win64/client.dll, patch 1.42.0.2. cl_hud_radar_background_alpha defaults to 0.627, stored here as 0.63 because the menu and this tool use two decimals.",
+  "settingsMenu": [
+    {
+      "cvar": "cl_radar_always_centered",
+      "label": "Radar Centers The Player",
+      "type": "bool",
+      "default": 1,
+      "defaultVerified": true,
+      "help": "If set to 0, the radar is maximally used. Otherwise the player is always centered, even at map extents.",
+      "calibration": "Off: the view sits between the map centre and the player, weighted by zoom (client.dll). Matches the Dust II T spawn screenshots."
+    },
+    {
+      "cvar": "cl_radar_rotate",
+      "label": "Radar Is Rotating",
+      "type": "bool",
+      "default": 1,
+      "defaultVerified": true,
+      "help": "Radar rotates with the player's view direction (north-up when 0)."
+    },
+    {
+      "cvar": "cl_hud_radar_map_additive",
+      "label": "Radar Hud Map Blends With Background",
+      "type": "bool",
+      "default": 1,
+      "defaultVerified": true,
+      "help": "Blend Hud radar map additively on top of background."
+    },
+    {
+      "cvar": "cl_hud_radar_blur_background",
+      "label": "Blur Background",
+      "type": "bool",
+      "default": 1,
+      "defaultVerified": true,
+      "help": "Blurs the radar background."
+    },
+    {
+      "cvar": "cl_hud_radar_background_alpha",
+      "label": "Radar Hud Background Opacity",
+      "type": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "precision": 2,
+      "default": 0.63,
+      "defaultVerified": true,
+      "help": "Opacity of the radar background."
+    },
+    {
+      "cvar": "cl_hud_radar_scale",
+      "label": "Radar Hud Size",
+      "type": "float",
+      "min": 0.8,
+      "max": 1.3,
+      "precision": 2,
+      "default": 1.0,
+      "defaultVerified": true,
+      "help": "Size of the radar HUD element on screen."
+    },
+    {
+      "cvar": "cl_radar_scale",
+      "label": "Radar Map Zoom",
+      "type": "float",
+      "min": 0.25,
+      "max": 1.0,
+      "precision": 2,
+      "default": 0.7,
+      "defaultVerified": true,
+      "help": "Sets the radar scale. Valid values are 0.25 to 1.0. (Confirmed in game: default 0.7, min 0.25, max 1.)"
+    },
+    {
+      "cvar": "cl_radar_scale_alternate",
+      "label": "Radar Map Alternate Zoom",
+      "type": "float",
+      "min": 0.25,
+      "max": 1.0,
+      "precision": 2,
+      "default": 1.0,
+      "defaultVerified": true,
+      "help": "Sets the alternate radar scale. Valid values are 0.25 to 1.0. Swapped in by the `toggleradarscale` bind."
+    },
+    {
+      "cvar": "cl_radar_square_with_scoreboard",
+      "label": "Toggle Square Shape With Scoreboard",
+      "type": "bool",
+      "default": 1,
+      "defaultVerified": true,
+      "help": "If set, the radar will toggle to square when the scoreboard is visible."
+    },
+    {
+      "cvar": "cl_radar_square_always",
+      "label": "Force Square Shape",
+      "type": "bool",
+      "default": 0,
+      "defaultVerified": true,
+      "help": "If set, the radar will always be square."
+    },
+    {
+      "cvar": "cl_radar_scale_dynamic",
+      "label": "Radar Is Zooming Dynamically",
+      "type": "bool",
+      "default": 0,
+      "defaultVerified": true,
+      "help": "Toggles between a radar that scales dynamically to encompass all the detected elements on the map."
+    }
+  ],
+  "consoleOnly": [
+    {
+      "cvar": "cl_radar_icon_scale_min",
+      "type": "float",
+      "min": 0.4,
+      "max": 1.25,
+      "default": 0.6,
+      "defaultVerified": true,
+      "help": "Sets the minimum icon scale. Valid values are 0.4 to 1.25."
+    },
+    {
+      "cvar": "cl_drawhud_force_radar",
+      "type": "enum",
+      "values": {
+        "-1": "force no radar",
+        "0": "default",
+        "1": "draw radar even if hud disabled"
+      },
+      "default": 0,
+      "help": "0: default; 1: draw radar even if hud disabled; -1: force no radar"
+    },
+    {
+      "cvar": "cl_radar_square_when_spectating",
+      "type": "bool",
+      "help": "If set, the radar will be square when spectating."
+    },
+    {
+      "cvar": "cl_radar_show_all_players_when_spectating",
+      "type": "bool",
+      "help": "Set all players visible on radar when spectating, regardless of whether they have been spotted."
+    },
+    {
+      "cvar": "cl_radar_fast_transforms",
+      "type": "bool",
+      "help": "Faster way of placing icons on the mini map."
+    }
+  ],
+  "commands": [
+    {
+      "name": "toggleradarscale",
+      "help": "Toggles the radar scale (cl_radar_scale <-> cl_radar_scale_alternate). Usually bound to a key."
+    },
+    {
+      "name": "drawradar",
+      "help": "Draws HUD radar."
+    },
+    {
+      "name": "hideradar",
+      "help": "Hides HUD radar."
+    },
+    {
+      "name": "cl_reload_hud",
+      "help": "Reloads the hud scale and resets scale and borders."
+    }
+  ],
+  "serverSide": [
+    {
+      "cvar": "sv_disable_radar",
+      "help": "0: regular radar; 1: always disabled; 2: disabled in warmup"
+    }
+  ],
+  "related": [
+    {
+      "cvar": "hud_scaling",
+      "help": "Global HUD scale; multiplies the radar's on-screen size too."
+    },
+    {
+      "cvar": "cl_teammate_colors_show",
+      "help": "Teammate colors shown on the radar dots."
+    }
+  ],
+  "hud": [
+    {
+      "cvar": "cl_hud_color",
+      "label": "HUD Color",
+      "type": "enum",
+      "default": 0,
+      "defaultVerified": true,
+      "help": "0 = team color, 1 = white, 2 = bright white, 3 = light blue, 4 = blue, 5 = purple, 6 = red, 7 = orange, 8 = yellow, 9 = green, 10 = aqua, 11 = pink, 12 = teammate color. (From client.dll.) Tints the whole HUD, including the radar's rim."
+    }
+  ]
+}
