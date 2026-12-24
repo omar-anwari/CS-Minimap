@@ -7,14 +7,14 @@ export type Background = {
 
 export const BACKGROUNDS: Background[] = [
   { id: "dust2_cat", label: "Dust II catwalk", src: "/radar_bg/dust2_cat.webp", kind: "photo" },
-  { id: "dust", label: "Dust II street", src: "/radar_bg/dust.jpg", kind: "photo" },
+  { id: "dust", label: "Dust II street", src: "/radar_bg/dust.webp", kind: "photo" },
   { id: "mirage", label: "Mirage", src: "/radar_bg/mirage.webp", kind: "photo" },
   { id: "inferno", label: "Inferno", src: "/radar_bg/inferno.webp", kind: "photo" },
   { id: "nuke_b_site", label: "Nuke B site", src: "/radar_bg/nuke_b_site.webp", kind: "photo" },
-  { id: "nuke", label: "Nuke outside", src: "/radar_bg/nuke.jpg", kind: "photo" },
+  { id: "nuke", label: "Nuke outside", src: "/radar_bg/nuke.webp", kind: "photo" },
   { id: "ancient", label: "Ancient", src: "/radar_bg/ancient.webp", kind: "photo" },
   { id: "anubis", label: "Anubis", src: "/radar_bg/anubis.webp", kind: "photo" },
-  { id: "overpass", label: "Overpass", src: "/radar_bg/overpass.jpg", kind: "photo" },
+  { id: "overpass", label: "Overpass", src: "/radar_bg/overpass.webp", kind: "photo" },
   { id: "cache", label: "Cache", src: "/radar_bg/cache.webp", kind: "photo" },
   { id: "train", label: "Train", src: "/radar_bg/train.webp", kind: "photo" },
   { id: "vertigo", label: "Vertigo", src: "/radar_bg/vertigo.webp", kind: "photo" },

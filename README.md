@@ -13,6 +13,14 @@ npm run dev
 
 Then open http://localhost:3000.
 
+## Put it online
+
+```
+npm run build
+```
+
+This makes an `out` folder with the finished site. Upload what's inside it to any static host. It has to sit at the root of a domain or subdomain, not in a subfolder.
+
 ## What you can do
 
 - Change every setting in the game's Radar menu, plus `cl_hud_color` and the console-only `cl_radar_icon_scale_min`.
